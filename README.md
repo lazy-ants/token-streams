@@ -1,0 +1,46 @@
+# token-streams
+
+Linear token streams in ~150 lines of Solidity: vesting schedules and payroll that unlock every
+second. Built and tested with [Foundry](https://book.getfoundry.sh/), no external dependencies.
+
+```
+deposit ──┐            unlocked(t) = deposit · (t − start) / (end − start)
+          │      ╱─────  (0 before start, full after end)
+          │    ╱
+          │  ╱
+          └─╱──────────── time
+          start     end
+```
+
+## How it works
+
+| Function | Who | What |
+|---|---|---|
+| `create(recipient, token, deposit, start, end)` | anyone | Locks `deposit` tokens, returns a stream id. |
+| `withdrawable(id)` / `streamedAmount(id)` | view | Unlocked-and-unclaimed / unlocked-in-total. |
+| `withdraw(id, amount)` | recipient | Pulls part of the unlocked balance. |
+| `cancel(id)` | sender or recipient | Pays the recipient what is unlocked, refunds the rest to the sender. |
+
+## Safety properties
+
+- **Conservation of funds**: for every stream, `paid to recipient + refund to sender == deposit`;
+  fuzz-tested together with monotonicity (`unlocked(t)` never decreases and never exceeds `deposit`).
+- **Checks-effects-interactions plus a reentrancy lock** on every state-changing function; a token
+  that calls back during `transfer` is covered by a test.
+- **Fee-on-transfer tokens are rejected** (received amount must equal the deposit); rebasing tokens
+  are unsupported.
+- Streams are deleted once fully paid out or cancelled.
+- Rounding goes in favour of the sender: integer division can only delay, never over-pay.
+
+## Develop
+
+```bash
+forge install foundry-rs/forge-std --no-git
+forge test -vvv
+```
+
+> Not audited. Ideas for extensions: cliff periods, transferable stream NFTs, native-ETH streams.
+
+## License
+
+MIT © Lazy Ants Agency
