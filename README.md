@@ -1,5 +1,7 @@
 # token-streams
 
+[![CI](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml/badge.svg)](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Linear token streams in ~150 lines of Solidity: vesting schedules and payroll that unlock every
 second. Built and tested with [Foundry](https://book.getfoundry.sh/), no external dependencies.
 
