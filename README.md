@@ -45,4 +45,4 @@ forge test -vvv
 
 ## License
 
-MIT © Lazy Ants Agency
+MIT © Lazy Ants
