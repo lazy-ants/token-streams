@@ -46,6 +46,15 @@ contract TokenStreamsTest is Test {
         assertEq(s.deposit, DEPOSIT);
     }
 
+    function test_remainingBalanceTracksWithdrawals() public {
+        uint256 id = _create();
+        assertEq(streams.remainingBalance(id), DEPOSIT);
+        vm.warp(start + DURATION / 2);
+        vm.prank(recipient);
+        streams.withdraw(id, DEPOSIT / 5);
+        assertEq(streams.remainingBalance(id), DEPOSIT - DEPOSIT / 5);
+    }
+
     function test_nothingUnlockedBeforeStart() public {
         uint256 id = _create();
         assertEq(streams.withdrawable(id), 0);

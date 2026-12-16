@@ -74,6 +74,12 @@ contract TokenStreams {
         return _streamed(s) - s.withdrawn;
     }
 
+    /// @notice Tokens still owed by the stream: deposit minus what was already withdrawn.
+    function remainingBalance(uint256 id) external view returns (uint256) {
+        Stream storage s = _existing(id);
+        return s.deposit - s.withdrawn;
+    }
+
     function create(address recipient, IERC20 token, uint256 deposit, uint40 start, uint40 end)
         external
         nonReentrant
