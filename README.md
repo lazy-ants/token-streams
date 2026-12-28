@@ -34,6 +34,7 @@ deposit ──┐            unlocked(t) = deposit · (t − start) / (end − s
 - **A blocked recipient cannot hold the refund**: tokens such as USDC can block an address. If the
   token refuses the recipient's payment during `cancel`, the sender is still refunded, and the
   recipient's part stops growing and stays withdrawable (`PayoutDeferred`).
+- Tokens that return nothing (USDT), return `false` or answer with malformed data are handled and tested.
 - Streams are deleted once fully paid out, or cancelled with both payments made.
 - Rounding goes in favour of the sender: integer division can only delay, never over-pay.
 

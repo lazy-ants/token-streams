@@ -34,7 +34,7 @@ contract MockERC20 is IERC20 {
     }
 }
 
-/// @dev Mimics USDT: transfer succeeds but returns nothing.
+/// @dev Mimics USDT: transfers succeed but return nothing.
 contract NoReturnToken {
     mapping(address => uint256) public balanceOf;
 
@@ -44,6 +44,11 @@ contract NoReturnToken {
 
     function transfer(address to, uint256 amount) external {
         balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external {
+        balanceOf[from] -= amount;
         balanceOf[to] += amount;
     }
 }
@@ -56,6 +61,26 @@ contract FalseReturnToken {
 
     function transfer(address, uint256) external pure returns (bool) {
         return false;
+    }
+
+    function transferFrom(address, address, uint256) external pure returns (bool) {
+        return false;
+    }
+}
+
+/// @dev Returns whatever bytes the test sets, for malformed answers.
+contract RawReturnToken {
+    bytes public answer;
+
+    constructor(bytes memory answer_) {
+        answer = answer_;
+    }
+
+    fallback() external {
+        bytes memory data = answer;
+        assembly {
+            return(add(data, 32), mload(data))
+        }
     }
 }
 
