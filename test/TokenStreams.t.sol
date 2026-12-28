@@ -5,7 +5,13 @@ import {Test} from "forge-std/Test.sol";
 import {TokenStreams} from "../src/TokenStreams.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 import {SafeTransferLib} from "../src/libraries/SafeTransferLib.sol";
-import {MockERC20, FeeOnTransferToken, ReentrantToken, IStreamsLike} from "./mocks/MockERC20.sol";
+import {
+    MockERC20,
+    BlocklistToken,
+    FeeOnTransferToken,
+    ReentrantToken,
+    IStreamsLike
+} from "./mocks/MockERC20.sol";
 
 contract TokenStreamsTest is Test {
     TokenStreams streams;
@@ -197,6 +203,91 @@ contract TokenStreamsTest is Test {
         streams.withdraw(id, 100);
 
         assertEq(streams.getStream(id).withdrawn, 0, "state rolled back");
+    }
+
+    // ------------------------------------------------- cancel with a blocked recipient
+
+    function _createBlocklisted() internal returns (BlocklistToken t, uint256 id) {
+        t = new BlocklistToken();
+        t.mint(sender, DEPOSIT);
+        vm.startPrank(sender);
+        t.approve(address(streams), DEPOSIT);
+        id = streams.create(recipient, IERC20(address(t)), DEPOSIT, start, end);
+        vm.stopPrank();
+    }
+
+    function test_blockedRecipientCannotHoldTheSendersRefund() public {
+        (BlocklistToken t, uint256 id) = _createBlocklisted();
+        vm.warp(start + DURATION / 4);
+        t.setBlocked(recipient, true);
+
+        vm.expectEmit(address(streams));
+        emit TokenStreams.PayoutDeferred(id, recipient, DEPOSIT / 4);
+        vm.expectEmit(address(streams));
+        emit TokenStreams.Cancelled(id, 0, DEPOSIT - DEPOSIT / 4);
+        vm.prank(sender);
+        streams.cancel(id);
+
+        assertEq(t.balanceOf(sender), DEPOSIT - DEPOSIT / 4, "refunded");
+        assertEq(t.balanceOf(address(streams)), DEPOSIT / 4, "the recipient's share is kept");
+        assertEq(streams.remainingBalance(id), DEPOSIT / 4);
+    }
+
+    function test_deferredPayoutStopsGrowingAndCanBeWithdrawnLater() public {
+        (BlocklistToken t, uint256 id) = _createBlocklisted();
+        vm.warp(start + DURATION / 2);
+        vm.prank(recipient);
+        streams.withdraw(id, DEPOSIT / 8);
+        t.setBlocked(recipient, true);
+        vm.prank(sender);
+        streams.cancel(id);
+
+        uint256 owed = DEPOSIT / 2 - DEPOSIT / 8;
+        assertEq(streams.withdrawable(id), owed);
+        vm.warp(end + 1);
+        assertEq(streams.withdrawable(id), owed, "nothing unlocks after the cancellation");
+
+        t.setBlocked(recipient, false);
+        vm.prank(recipient);
+        streams.withdraw(id, owed);
+        assertEq(t.balanceOf(recipient), DEPOSIT / 2);
+        assertEq(t.balanceOf(address(streams)), 0);
+        vm.expectRevert(TokenStreams.StreamNotFound.selector);
+        streams.getStream(id);
+    }
+
+    function test_cancelAgainRetriesTheDeferredPayoutWithoutASecondRefund() public {
+        (BlocklistToken t, uint256 id) = _createBlocklisted();
+        vm.warp(start + DURATION / 4);
+        t.setBlocked(recipient, true);
+        vm.startPrank(sender);
+        streams.cancel(id);
+        vm.warp(end);
+        streams.cancel(id); // still blocked: nothing moves
+        assertEq(t.balanceOf(sender), DEPOSIT - DEPOSIT / 4);
+        assertEq(streams.remainingBalance(id), DEPOSIT / 4);
+
+        t.setBlocked(recipient, false);
+        streams.cancel(id);
+        vm.stopPrank();
+        assertEq(t.balanceOf(recipient), DEPOSIT / 4);
+        assertEq(t.balanceOf(sender), DEPOSIT - DEPOSIT / 4);
+        assertEq(t.balanceOf(address(streams)), 0);
+    }
+
+    function test_blockedSenderMakesCancelRevertButNotWithdraw() public {
+        (BlocklistToken t, uint256 id) = _createBlocklisted();
+        vm.warp(start + DURATION / 4);
+        t.setBlocked(sender, true);
+
+        vm.startPrank(recipient);
+        vm.expectRevert(SafeTransferLib.TransferFailed.selector);
+        streams.cancel(id);
+        streams.withdraw(id, DEPOSIT / 4);
+        vm.warp(end);
+        streams.withdraw(id, DEPOSIT - DEPOSIT / 4);
+        vm.stopPrank();
+        assertEq(t.balanceOf(recipient), DEPOSIT);
     }
 
     // ---------------------------------------------------------------- fuzzing

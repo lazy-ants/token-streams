@@ -12,4 +12,6 @@ the affected function, and a proof of concept (a Foundry test is ideal).
 
 - Fee-on-transfer tokens are rejected at stream creation.
 - Rebasing and ERC-777 style tokens are unsupported.
+- If a token blocks the sender's address, `cancel` reverts, because the refund cannot be delivered. The
+  recipient can still withdraw as the stream unlocks.
 - Rounding favours the sender by at most one unit per withdrawal window.

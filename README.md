@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml/badge.svg)](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Linear token streams in ~150 lines of Solidity: vesting schedules and payroll that unlock every
+Linear token streams in under 200 lines of Solidity: vesting schedules and payroll that unlock every
 second. Built and tested with [Foundry](https://book.getfoundry.sh/), no external dependencies.
 
 ```
@@ -31,7 +31,10 @@ deposit ──┐            unlocked(t) = deposit · (t − start) / (end − s
   that calls back during `transfer` is covered by a test.
 - **Fee-on-transfer tokens are rejected** (received amount must equal the deposit); rebasing tokens
   are unsupported.
-- Streams are deleted once fully paid out or cancelled.
+- **A blocked recipient cannot hold the refund**: tokens such as USDC can block an address. If the
+  token refuses the recipient's payment during `cancel`, the sender is still refunded, and the
+  recipient's part stops growing and stays withdrawable (`PayoutDeferred`).
+- Streams are deleted once fully paid out, or cancelled with both payments made.
 - Rounding goes in favour of the sender: integer division can only delay, never over-pay.
 
 ## Develop

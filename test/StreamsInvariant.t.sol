@@ -5,17 +5,17 @@ import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {TokenStreams} from "../src/TokenStreams.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
-import {MockERC20} from "./mocks/MockERC20.sol";
+import {BlocklistToken} from "./mocks/MockERC20.sol";
 
-/// @dev Drives random create / withdraw / cancel / time-travel sequences.
+/// @dev Drives random create / withdraw / cancel / block / time-travel sequences.
 contract StreamsHandler is Test {
     TokenStreams public immutable streams;
-    MockERC20 public immutable token;
+    BlocklistToken public immutable token;
     address public immutable sender = address(0xA11CE);
     address public immutable recipient = address(0xB0B);
     uint256[] public ids;
 
-    constructor(TokenStreams streams_, MockERC20 token_) {
+    constructor(TokenStreams streams_, BlocklistToken token_) {
         streams = streams_;
         token = token_;
         token.mint(sender, type(uint128).max);
@@ -40,10 +40,14 @@ contract StreamsHandler is Test {
         if (ids.length == 0) return;
         uint256 id = ids[idSeed % ids.length];
         try streams.withdrawable(id) returns (uint256 available) {
-            if (available == 0) return;
+            if (available == 0 || token.blocked(recipient)) return;
             vm.prank(recipient);
             streams.withdraw(id, bound(amountSeed, 1, available));
         } catch {}
+    }
+
+    function setRecipientBlocked(bool value) external {
+        token.setBlocked(recipient, value);
     }
 
     function cancel(uint256 idSeed, bool bySender) external {
@@ -65,12 +69,12 @@ contract StreamsHandler is Test {
 
 contract StreamsInvariantTest is StdInvariant, Test {
     TokenStreams streams;
-    MockERC20 token;
+    BlocklistToken token;
     StreamsHandler handler;
 
     function setUp() public {
         streams = new TokenStreams();
-        token = new MockERC20();
+        token = new BlocklistToken();
         handler = new StreamsHandler(streams, token);
         targetContract(address(handler));
     }

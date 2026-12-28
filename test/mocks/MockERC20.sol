@@ -59,6 +59,22 @@ contract FalseReturnToken {
     }
 }
 
+/// @dev Mimics USDC and USDT: the issuer can block an address, and transfers to or from it revert.
+contract BlocklistToken is MockERC20 {
+    mapping(address => bool) public blocked;
+
+    function setBlocked(address account, bool value) external {
+        blocked[account] = value;
+    }
+
+    function transfer(address to, uint256 amount) external override returns (bool) {
+        require(!blocked[msg.sender] && !blocked[to], "blocked");
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+        return true;
+    }
+}
+
 /// @dev Takes a 1% fee on every transferFrom.
 contract FeeOnTransferToken is MockERC20 {
     function transferFrom(address from, address to, uint256 amount)

@@ -7,7 +7,8 @@ import {SafeTransferLib} from "./libraries/SafeTransferLib.sol";
 /// @title TokenStreams
 /// @notice Linear token streams (vesting / payroll). A sender locks `deposit` tokens that unlock
 /// continuously between `start` and `end`. The recipient withdraws what has unlocked; either party
-/// can cancel, which pays the recipient the unlocked part and refunds the rest to the sender.
+/// can cancel, which pays the recipient the unlocked part and refunds the rest to the sender. If the
+/// token refuses the payment to the recipient, that part stays in the stream for them.
 /// @dev Fee-on-transfer tokens are rejected at creation (received amount must equal the deposit).
 /// Rebasing tokens are unsupported. State is updated before every external call and all
 /// state-changing entry points are guarded by a reentrancy lock.
@@ -45,7 +46,10 @@ contract TokenStreams {
         uint40 end
     );
     event Withdrawn(uint256 indexed id, address indexed recipient, uint256 amount);
+    /// @dev `recipientAmount` is what was paid; it is 0 when `PayoutDeferred` was emitted as well.
     event Cancelled(uint256 indexed id, uint256 recipientAmount, uint256 senderRefund);
+    /// @dev The token refused to pay the recipient during `cancel`; `amount` stays withdrawable.
+    event PayoutDeferred(uint256 indexed id, address indexed recipient, uint256 amount);
 
     uint256 public nextStreamId = 1;
     mapping(uint256 => Stream) private _streams;
@@ -129,15 +133,34 @@ contract TokenStreams {
 
     /// @notice Ends the stream. The recipient receives the unlocked, not yet withdrawn part and
     /// the sender gets the remainder. Callable by the sender or the recipient.
+    /// @dev Tokens such as USDC can block an address. A blocked recipient must not be able to hold
+    /// the sender's refund, so a failed payment to the recipient does not revert: the stream stays,
+    /// settled at exactly the unpaid amount, for `withdraw` or another `cancel`. The same happens if
+    /// the caller supplies too little gas for that payment. A failed refund does revert, because the
+    /// recipient can still withdraw everything on schedule.
     function cancel(uint256 id) external nonReentrant {
-        Stream memory s = _existing(id);
+        Stream storage stored = _existing(id);
+        Stream memory s = stored;
         if (msg.sender != s.sender && msg.sender != s.recipient) revert NotParticipant();
 
         uint256 toRecipient = _streamed(s) - s.withdrawn;
         uint256 toSender = s.deposit - s.withdrawn - toRecipient;
-        delete _streams[id];
+        if (toRecipient == 0) {
+            delete _streams[id];
+        } else {
+            // Settle before the external calls: only the recipient's part is left, fully unlocked.
+            // Safe: withdrawn + toRecipient <= deposit, which fits in uint128.
+            stored.deposit = s.withdrawn + uint128(toRecipient);
+            if (block.timestamp < s.end) stored.end = uint40(block.timestamp);
 
-        if (toRecipient > 0) s.token.safeTransfer(s.recipient, toRecipient);
+            if (s.token.trySafeTransfer(s.recipient, toRecipient)) {
+                delete _streams[id];
+            } else {
+                emit PayoutDeferred(id, s.recipient, toRecipient);
+                toRecipient = 0;
+            }
+        }
+
         if (toSender > 0) s.token.safeTransfer(s.sender, toSender);
         emit Cancelled(id, toRecipient, toSender);
     }
