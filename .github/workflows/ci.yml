@@ -8,8 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Gas differs between Foundry versions, so update .gas-snapshot together with these two.
       - uses: foundry-rs/foundry-toolchain@v1
-      - run: forge install foundry-rs/forge-std --no-git
+        with:
+          version: v1.11.0
+      - run: forge install foundry-rs/forge-std@v1.18.0 --no-git
       - run: forge fmt --check
       - run: forge build --sizes
       - run: forge test -vvv

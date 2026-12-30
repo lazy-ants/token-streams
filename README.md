@@ -46,7 +46,9 @@ forge install foundry-rs/forge-std --no-git
 forge test -vvv
 ```
 
-CI compares gas use with `.gas-snapshot`. After a change that affects it, update the file:
+CI compares gas use with `.gas-snapshot`. After a change that affects it, update the file
+with the Foundry version named in [ci.yml](.github/workflows/ci.yml), because versions count gas
+differently:
 
 ```bash
 forge snapshot --no-match-test '^(testFuzz|invariant)'
