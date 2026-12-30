@@ -26,6 +26,7 @@ contract TokenStreams {
     }
 
     error ZeroAddress();
+    error InvalidRecipient();
     error ZeroAmount();
     error InvalidTimes();
     error AmountTooLarge();
@@ -90,6 +91,8 @@ contract TokenStreams {
         returns (uint256 id)
     {
         if (recipient == address(0) || address(token) == address(0)) revert ZeroAddress();
+        // Neither can withdraw, so whatever `cancel` pays them would be lost.
+        if (recipient == address(this) || recipient == address(token)) revert InvalidRecipient();
         if (deposit == 0) revert ZeroAmount();
         if (deposit > type(uint128).max) revert AmountTooLarge();
         if (start < block.timestamp || end <= start) revert InvalidTimes();

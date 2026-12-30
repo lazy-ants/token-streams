@@ -171,6 +171,34 @@ contract TokenStreamsTest is Test {
         vm.stopPrank();
     }
 
+    /// Neither address can call `withdraw`, and `cancel` would hand the unlocked part to a contract
+    /// that has no way to give it back.
+    function test_recipientThatCouldNeverWithdrawIsRejected() public {
+        address[2] memory dead = [address(streams), address(token)];
+        for (uint256 i = 0; i < dead.length; i++) {
+            vm.prank(sender);
+            vm.expectRevert(TokenStreams.InvalidRecipient.selector);
+            streams.create(dead[i], IERC20(address(token)), DEPOSIT, start, end);
+        }
+        assertEq(token.balanceOf(address(streams)), 0);
+    }
+
+    /// Every withdrawal is computed from the total, so rounding does not add up.
+    function test_roundingDoesNotAccumulateOverWithdrawals() public {
+        vm.prank(sender);
+        uint256 id = streams.create(recipient, IERC20(address(token)), 100, start, start + 7);
+        for (uint256 t = 1; t <= 6; t++) {
+            vm.warp(start + t);
+            uint256 amount = streams.withdrawable(id);
+            vm.prank(recipient);
+            streams.withdraw(id, amount);
+            assertEq(token.balanceOf(recipient), 100 * t / 7);
+        }
+        vm.prank(sender);
+        streams.cancel(id);
+        assertEq(token.balanceOf(recipient), 85); // 600 / 7 = 85.7
+    }
+
     function test_feeOnTransferTokenIsRejected() public {
         FeeOnTransferToken fee = new FeeOnTransferToken();
         fee.mint(sender, DEPOSIT);
