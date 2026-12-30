@@ -13,3 +13,5 @@ jobs:
       - run: forge fmt --check
       - run: forge build --sizes
       - run: forge test -vvv
+      # Fuzz and invariant runs are left out: their gas differs from run to run.
+      - run: forge snapshot --check --tolerance 1 --no-match-test '^(testFuzz|invariant)'

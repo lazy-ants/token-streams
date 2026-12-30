@@ -46,6 +46,12 @@ forge install foundry-rs/forge-std --no-git
 forge test -vvv
 ```
 
+CI compares gas use with `.gas-snapshot`. After a change that affects it, update the file:
+
+```bash
+forge snapshot --no-match-test '^(testFuzz|invariant)'
+```
+
 > Not audited. Ideas for extensions: cliff periods, transferable stream NFTs, native-ETH streams.
 
 ## License
