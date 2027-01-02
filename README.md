@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml/badge.svg)](https://github.com/lazy-ants/token-streams/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Linear token streams in under 200 lines of Solidity: vesting schedules and payroll that unlock every
+Linear token streams in about 200 lines of Solidity: vesting schedules and payroll that unlock every
 second. Built and tested with [Foundry](https://book.getfoundry.sh/), no external dependencies.
 
 ```
@@ -19,9 +19,13 @@ deposit ──┐            unlocked(t) = deposit · (t − start) / (end − s
 | Function | Who | What |
 |---|---|---|
 | `create(recipient, token, deposit, start, end)` | anyone | Locks `deposit` tokens, returns a stream id. |
+| `createWithDuration(recipient, token, deposit, duration)` | anyone | The same for a stream that begins now and lasts `duration` seconds. |
 | `withdrawable(id)` / `streamedAmount(id)` | view | Unlocked-and-unclaimed / unlocked-in-total. |
 | `withdraw(id, amount)` | recipient | Pulls part of the unlocked balance. |
 | `cancel(id)` | sender or recipient | Pays the recipient what is unlocked, refunds the rest to the sender. |
+
+`create` rejects a `start` in the past, measured when the transaction is included in a block. "Now" on
+your side is already the past by then, so use `createWithDuration` for a stream that begins right away.
 
 ## Safety properties
 

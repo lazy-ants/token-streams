@@ -32,6 +32,15 @@ contract StreamsHandler is Test {
         ids.push(streams.create(recipient, IERC20(address(token)), amount, start, start + duration));
     }
 
+    function createWithDuration(uint96 amount, uint32 duration) external {
+        amount = uint96(bound(amount, 1, 1_000_000e18));
+        duration = uint32(bound(duration, 1, 365 days));
+        vm.prank(sender);
+        ids.push(
+            streams.createWithDuration(recipient, IERC20(address(token)), amount, uint40(duration))
+        );
+    }
+
     function warp(uint32 dt) external {
         vm.warp(block.timestamp + bound(dt, 0, 90 days));
     }

@@ -8,6 +8,7 @@ import {SafeTransferLib} from "../src/libraries/SafeTransferLib.sol";
 import {
     MockERC20,
     BlocklistToken,
+    CallbackToken,
     FeeOnTransferToken,
     ReentrantToken,
     IStreamsLike
@@ -50,6 +51,75 @@ contract TokenStreamsTest is Test {
         assertEq(s.sender, sender);
         assertEq(s.recipient, recipient);
         assertEq(s.deposit, DEPOSIT);
+    }
+
+    function test_createWithDurationBeginsInTheBlockThatIncludesIt() public {
+        // The sender signs now; the transaction is included 12 seconds later.
+        uint40 signedAt = uint40(block.timestamp);
+        vm.warp(block.timestamp + 12);
+
+        vm.startPrank(sender);
+        vm.expectRevert(TokenStreams.InvalidTimes.selector);
+        streams.create(
+            recipient, IERC20(address(token)), DEPOSIT, signedAt, signedAt + uint40(DURATION)
+        );
+
+        uint40 included = uint40(block.timestamp);
+        vm.expectEmit(address(streams));
+        emit TokenStreams.StreamCreated(
+            1, sender, recipient, address(token), DEPOSIT, included, included + uint40(DURATION)
+        );
+        uint256 id = streams.createWithDuration(
+            recipient, IERC20(address(token)), DEPOSIT, uint40(DURATION)
+        );
+        vm.stopPrank();
+
+        assertEq(token.balanceOf(address(streams)), DEPOSIT);
+        assertEq(streams.withdrawable(id), 0);
+        vm.warp(included + DURATION / 4);
+        assertEq(streams.withdrawable(id), DEPOSIT / 4);
+        vm.warp(included + DURATION);
+        assertEq(streams.withdrawable(id), DEPOSIT);
+    }
+
+    function test_createWithDurationValidation() public {
+        IERC20 t = IERC20(address(token));
+        vm.startPrank(sender);
+        vm.expectRevert(TokenStreams.InvalidTimes.selector);
+        streams.createWithDuration(recipient, t, DEPOSIT, 0);
+        uint40 longest = type(uint40).max - uint40(block.timestamp);
+        vm.expectRevert(TokenStreams.InvalidTimes.selector);
+        streams.createWithDuration(recipient, t, DEPOSIT, longest + 1);
+        vm.expectRevert(TokenStreams.InvalidTimes.selector);
+        streams.createWithDuration(recipient, t, DEPOSIT, type(uint40).max);
+        vm.expectRevert(TokenStreams.ZeroAmount.selector);
+        streams.createWithDuration(recipient, t, 0, 1);
+        vm.expectRevert(TokenStreams.InvalidRecipient.selector);
+        streams.createWithDuration(address(streams), t, DEPOSIT, 1);
+
+        uint256 id = streams.createWithDuration(recipient, t, DEPOSIT, longest);
+        vm.stopPrank();
+        assertEq(streams.getStream(id).end, type(uint40).max);
+    }
+
+    function test_bothWaysToCreateShareTheReentrancyLock() public {
+        CallbackToken evil = new CallbackToken();
+        evil.mint(sender, 2 * DEPOSIT);
+        IERC20 t = IERC20(address(evil));
+        bytes memory again = abi.encodeCall(streams.createWithDuration, (recipient, t, 1, 1));
+        bytes memory locked = abi.encodeWithSelector(TokenStreams.Reentrancy.selector);
+
+        vm.startPrank(sender);
+        evil.approve(address(streams), type(uint256).max);
+        evil.arm(address(streams), again);
+        streams.create(recipient, t, DEPOSIT, start, end);
+        assertEq(evil.answer(), locked);
+
+        evil.arm(address(streams), again);
+        streams.createWithDuration(recipient, t, DEPOSIT, uint40(DURATION));
+        assertEq(evil.answer(), locked);
+        vm.stopPrank();
+        assertEq(streams.nextStreamId(), 3);
     }
 
     function test_remainingBalanceTracksWithdrawals() public {
