@@ -85,36 +85,26 @@ contract TokenStreams {
         return s.deposit - s.withdrawn;
     }
 
+    /// @notice Locks `deposit` tokens that unlock between `start` and `end`.
+    /// @dev `start` must not be earlier than the block that includes the transaction. For a stream
+    /// that begins right away use `createWithDuration`: the time of that block is not known yet.
     function create(address recipient, IERC20 token, uint256 deposit, uint40 start, uint40 end)
         external
         nonReentrant
         returns (uint256 id)
     {
-        if (recipient == address(0) || address(token) == address(0)) revert ZeroAddress();
-        // Neither can withdraw, so whatever `cancel` pays them would be lost.
-        if (recipient == address(this) || recipient == address(token)) revert InvalidRecipient();
-        if (deposit == 0) revert ZeroAmount();
-        if (deposit > type(uint128).max) revert AmountTooLarge();
-        if (start < block.timestamp || end <= start) revert InvalidTimes();
+        return _create(recipient, token, deposit, start, end);
+    }
 
-        id = nextStreamId++;
-        _streams[id] = Stream({
-            sender: msg.sender,
-            recipient: recipient,
-            token: token,
-            deposit: uint128(deposit),
-            withdrawn: 0,
-            start: start,
-            end: end
-        });
-
-        uint256 balanceBefore = token.balanceOf(address(this));
-        token.safeTransferFrom(msg.sender, address(this), deposit);
-        if (token.balanceOf(address(this)) - balanceBefore != deposit) {
-            revert FeeOnTransferUnsupported();
-        }
-
-        emit StreamCreated(id, msg.sender, recipient, address(token), deposit, start, end);
+    /// @notice Like `create`, for a stream that begins in this block and lasts `duration` seconds.
+    function createWithDuration(address recipient, IERC20 token, uint256 deposit, uint40 duration)
+        external
+        nonReentrant
+        returns (uint256 id)
+    {
+        if (duration > type(uint40).max - block.timestamp) revert InvalidTimes();
+        uint40 start = uint40(block.timestamp);
+        return _create(recipient, token, deposit, start, start + duration);
     }
 
     function withdraw(uint256 id, uint256 amount) external nonReentrant {
@@ -166,6 +156,38 @@ contract TokenStreams {
 
         if (toSender > 0) s.token.safeTransfer(s.sender, toSender);
         emit Cancelled(id, toRecipient, toSender);
+    }
+
+    /// @dev Callers hold the reentrancy lock.
+    function _create(address recipient, IERC20 token, uint256 deposit, uint40 start, uint40 end)
+        private
+        returns (uint256 id)
+    {
+        if (recipient == address(0) || address(token) == address(0)) revert ZeroAddress();
+        // Neither can withdraw, so whatever `cancel` pays them would be lost.
+        if (recipient == address(this) || recipient == address(token)) revert InvalidRecipient();
+        if (deposit == 0) revert ZeroAmount();
+        if (deposit > type(uint128).max) revert AmountTooLarge();
+        if (start < block.timestamp || end <= start) revert InvalidTimes();
+
+        id = nextStreamId++;
+        _streams[id] = Stream({
+            sender: msg.sender,
+            recipient: recipient,
+            token: token,
+            deposit: uint128(deposit),
+            withdrawn: 0,
+            start: start,
+            end: end
+        });
+
+        uint256 balanceBefore = token.balanceOf(address(this));
+        token.safeTransferFrom(msg.sender, address(this), deposit);
+        if (token.balanceOf(address(this)) - balanceBefore != deposit) {
+            revert FeeOnTransferUnsupported();
+        }
+
+        emit StreamCreated(id, msg.sender, recipient, address(token), deposit, start, end);
     }
 
     function _existing(uint256 id) private view returns (Stream storage s) {

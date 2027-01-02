@@ -140,3 +140,31 @@ contract ReentrantToken is MockERC20 {
         return true;
     }
 }
+
+/// @dev Calls `target` in the middle of `transferFrom` and keeps the answer instead of reverting.
+contract CallbackToken is MockERC20 {
+    address public target;
+    bytes public data;
+    bytes public answer;
+
+    function arm(address target_, bytes calldata data_) external {
+        target = target_;
+        data = data_;
+    }
+
+    function transferFrom(address from, address to, uint256 amount)
+        external
+        override
+        returns (bool)
+    {
+        if (target != address(0)) {
+            address callee = target;
+            target = address(0);
+            (, answer) = callee.call(data);
+        }
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+        return true;
+    }
+}
